@@ -7,8 +7,10 @@ the test and point the synchroniser at it by overriding its (hardcoded but overr
 attribute. We then run a full sync and compare the resulting institution -- serialized through the
 public ``InstitutionDetailSerializer`` -- against an expected snapshot.
 """
+import copy
 import json
 import threading
+from unittest import mock
 import requests
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -17,7 +19,7 @@ from django.test import TestCase
 from rest_framework.request import Request
 from rest_framework.test import APIRequestFactory
 
-from institutions.models import Institution
+from institutions.models import Institution, InstitutionIdentifier, InstitutionName
 from institutions.orgreg.orgreg_synchronizer import OrgRegSynchronizer
 from webapi.v2.serializers.institution_serializers import InstitutionDetailSerializer
 
@@ -851,3 +853,31 @@ class OrgRegSyncTest(TestCase):
         # plain-dict snapshot pasted into EXPECTED_SERIALIZED.
         self.assertEqual(json.loads(json.dumps(data)), EXPECTED_SERIALIZED)
 
+
+    @freeze_time(FROZEN_TIME)
+    def test_sync_respects_db_field_lengths(self):
+        """
+        Values longer than the target column must not crash the sync: identifiers are skipped,
+        names are truncated. A value of exactly the column length is accepted.
+        """
+        record = copy.deepcopy(MOCK_ORGREG_RECORDS[PRIMARY_ORGREG_ID])
+        base = record['BAS'][0]['BAS']
+        base['RORID'] = {'v': 'https://ror.org/' + 'x' * 150}
+        base['WHEDID'] = {'v': 'W' * InstitutionIdentifier._meta.get_field('identifier').max_length}
+        record['CHAR'][0]['CHAR']['INSTNAME'] = {'v': 'N' * 250}
+
+        with mock.patch.dict(MOCK_ORGREG_RECORDS, {PRIMARY_ORGREG_ID: record}):
+            self.assertTrue(self.sync.collect_orgreg_ids_by_institution(PRIMARY_ORGREG_ID))
+            self.sync.run()
+
+        inst = Institution.objects.get(eter_id=PRIMARY_ORGREG_ID)
+        identifiers = dict(
+            InstitutionIdentifier.objects.filter(institution=inst).values_list('resource', 'identifier')
+        )
+        self.assertNotEqual(identifiers.get('ROR'), base['RORID']['v'])
+        self.assertEqual(identifiers.get('WHED'), base['WHEDID']['v'])
+
+        name_limit = InstitutionName._meta.get_field('name_official').max_length
+        self.assertTrue(
+            InstitutionName.objects.filter(institution=inst, name_official='N' * name_limit).exists()
+        )

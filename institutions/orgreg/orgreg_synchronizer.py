@@ -200,11 +200,11 @@ class OrgRegSynchronizer:
     def create_institution_record(self, orgreg_id):
         # Get website link
         base_data = self.orgreg_record['BAS'][0]['BAS']
-        if 'v' in base_data['WEBSITE'].keys():
-            website = base_data['WEBSITE']['v']
-        else:
+        # Fall back to 'N/A' if missing or too long; sync_base_data() reports the over-long value.
+        website = base_data['WEBSITE'].get('v') or 'N/A'
+        if len(website) > self._max_length(Institution, 'website_link'):
             website = 'N/A'
-            
+
         self.inst = Institution.objects.create(
             eter_id=orgreg_id,
             website_link=website
@@ -227,7 +227,8 @@ class OrgRegSynchronizer:
             self._update_base_data('closure_date', compare)
 
             # Website
-            compare = self._compare_base_data('Website', self.inst.website_link, 'WEBSITE', length_limit=150)
+            compare = self._compare_base_data('Website', self.inst.website_link, 'WEBSITE',
+                                              length_limit=self._max_length(Institution, 'website_link'))
             self._update_base_data('website_link', compare)
 
             # Erasmus Code
@@ -260,13 +261,15 @@ class OrgRegSynchronizer:
 
             name_record = name['CHAR']
             name_orgreg_id = self._get_value(name_record, 'CHARID')
-            name_official = self._get_value(name_record, 'INSTNAME', max_length=200)
-            name_english = self._get_value(name_record, 'INSTNAMEENGL', max_length=200)
+            name_official = self._get_value(name_record, 'INSTNAME',
+                                            max_length=self._max_length(InstitutionName, 'name_official'))
+            name_english = self._get_value(name_record, 'INSTNAMEENGL',
+                                           max_length=self._max_length(InstitutionName, 'name_english'))
 
             if name_english == name_official:
                 name_english = ''
 
-            acronym = self._get_value(name_record, 'ACRONYM', max_length=30)
+            acronym = self._get_value(name_record, 'ACRONYM', max_length=self._max_length(InstitutionName, 'acronym'))
             date_to = self._get_date_value(name_record, 'CHARENDYEAR', default=None)
             char_type = self._get_char_type(name_record)
 
@@ -483,7 +486,7 @@ class OrgRegSynchronizer:
                     )
                     return
 
-            city = self._get_value(location_record, 'CITY', max_length=100)
+            city = self._get_value(location_record, 'CITY', max_length=self._max_length(InstitutionCountry, 'city'))
             legal_seat = self._get_value(location_record, 'LEGALSEAT') == 1
 
             date_from = self._get_date_value(location_record, 'STARTYEAR', default=None)
@@ -1021,7 +1024,7 @@ class OrgRegSynchronizer:
             orgreg_val = base_data[fallback_value]['v']
 
         if orgreg_val:
-            if length_limit == 0 or len(orgreg_val) < length_limit:
+            if length_limit == 0 or len(str(orgreg_val)) <= length_limit:
                 if deqar_value != orgreg_val:
                     self.inst_update = True
 
@@ -1052,10 +1055,10 @@ class OrgRegSynchronizer:
                             'orgreg_value': orgreg_val
                         }
 
-            if length_limit != 0 and len(orgreg_val) > length_limit:
+            if length_limit != 0 and len(str(orgreg_val)) > length_limit:
                 self.report.add_report_line(
-                    '%s**ERROR - OrgReg value %s is longer, than the database limit for the field. Skipping.%s' %
-                    (self.colours['ERROR'], orgreg_val, self.colours['END'])
+                    '%s**ERROR - %s: OrgReg value %s is longer than the database limit (%d). Skipping.%s' %
+                    (self.colours['ERROR'], label, orgreg_val, length_limit, self.colours['END'])
                 )
 
         return {
@@ -1143,10 +1146,17 @@ class OrgRegSynchronizer:
                 update = True
         return update
 
+    @staticmethod
+    def _max_length(model, field_name):
+        """DB length limit of a model's CharField, so values from OrgReg can be checked against it."""
+        return model._meta.get_field(field_name).max_length
+
     def _compare_identifiers(self, id_type, orgreg_id_value):
+        length_limit = self._max_length(InstitutionIdentifier, 'identifier')
         try:
             inst_id = InstitutionIdentifier.objects.get(institution=self.inst, resource=id_type)
-            compare = self._compare_base_data(id_type, inst_id.identifier, orgreg_id_value)
+            compare = self._compare_base_data(id_type, inst_id.identifier, orgreg_id_value,
+                                              length_limit=length_limit)
 
             # Update Identifier
             if compare['action'] != 'None':
@@ -1155,7 +1165,7 @@ class OrgRegSynchronizer:
                     inst_id.save()
 
         except ObjectDoesNotExist:
-            compare = self._compare_base_data(id_type, '', orgreg_id_value)
+            compare = self._compare_base_data(id_type, '', orgreg_id_value, length_limit=length_limit)
 
             # Create Identifier
             if compare['action'] != 'None':
