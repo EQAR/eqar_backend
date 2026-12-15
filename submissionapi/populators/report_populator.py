@@ -167,18 +167,17 @@ class ReportPopulator():
         Update ReportFile instances.
         """
         report_files = self.submission.get('report_files', [])
-        report_files_to_keep_by_id = [rf.get('report_file_id', None) for rf in report_files]
+        # report_file_id is resolved to a ReportFile instance by the serializer
+        report_files_to_keep_by_id = [
+            rf['report_file_id'].pk for rf in report_files if rf.get('report_file_id')
+        ]
 
-        # Remove existing report files
-        self.report.reportfile_set.exclude(
-            report_id=self.report.id,
-            pk__in=report_files_to_keep_by_id
-        ).delete()
+        # Remove existing report files that are not referenced in the submission
+        self.report.reportfile_set.exclude(pk__in=report_files_to_keep_by_id).delete()
 
-        report_files = self.submission.get('report_files', [])
         for report_file_data in report_files:
-            if 'report_file_id' in report_file_data:
-                report_file = ReportFile.objects.get(pk=report_file_data.get('report_file_id'))
+            report_file = report_file_data.get('report_file_id')
+            if report_file:
                 report_file_populator = ReportFilePopulator(
                     report_file_data=report_file_data,
                     report_file=report_file,

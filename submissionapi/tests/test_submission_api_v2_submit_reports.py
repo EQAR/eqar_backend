@@ -7,7 +7,7 @@ from rest_framework.test import APITestCase
 
 from accounts.models import DEQARProfile
 from agencies.models import SubmittingAgency, Agency
-from reports.models import Report
+from reports.models import Report, ReportFile
 
 
 class SubmissionAPIV2ReportTest(APITestCase):
@@ -188,3 +188,72 @@ class SubmissionAPIV2ReportTest(APITestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertIn('activity #5', str(response.data))
+
+    def _post_report_with_files(self, local_identifier, locations):
+        data = json.loads(json.dumps(self.valid_data))
+        data['local_identifier'] = local_identifier
+        data['report_files'] = [
+            {'original_location': loc, 'report_language': ['eng']} for loc in locations
+        ]
+        response = self.client.post('/submissionapi/v2/submit/report', data=data, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        report = Report.objects.get(pk=response.data['submitted_report']['id'])
+        return data, report
+
+    def test_report_update_keeps_and_updates_referenced_report_file(self):
+        self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + self.token.key)
+        data, report = self._post_report_with_files(
+            'report-file-update-01',
+            ['http://example.com/a.pdf', 'http://example.com/b.pdf']
+        )
+        file_a = report.reportfile_set.get(file_original_location='http://example.com/a.pdf')
+        file_b = report.reportfile_set.get(file_original_location='http://example.com/b.pdf')
+
+        data['report_files'] = [
+            {
+                'report_file_id': file_a.pk,
+                'original_location': 'http://example.com/a-new.pdf',
+                'display_name': 'Updated A',
+                'report_language': ['eng']
+            },
+            {
+                'original_location': 'http://example.com/c.pdf',
+                'report_language': ['eng']
+            }
+        ]
+        response = self.client.put('/submissionapi/v2/submit/report', data=data, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+
+        file_a.refresh_from_db()
+        self.assertEqual(file_a.report_id, report.id)
+        self.assertEqual(file_a.file_original_location, 'http://example.com/a-new.pdf')
+        self.assertEqual(file_a.file_display_name, 'Updated A')
+        self.assertFalse(ReportFile.objects.filter(pk=file_b.pk).exists())
+        self.assertTrue(report.reportfile_set.filter(file_original_location='http://example.com/c.pdf').exists())
+        self.assertEqual(report.reportfile_set.count(), 2)
+
+    def test_report_update_rejects_report_file_of_other_report(self):
+        self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + self.token.key)
+        _, other_report = self._post_report_with_files(
+            'report-file-update-other', ['http://example.com/other.pdf']
+        )
+        other_file = other_report.reportfile_set.get()
+        data, report = self._post_report_with_files(
+            'report-file-update-02', ['http://example.com/own.pdf']
+        )
+
+        data['report_files'] = [
+            {
+                'report_file_id': other_file.pk,
+                'original_location': 'http://example.com/hijacked.pdf',
+                'report_language': ['eng']
+            }
+        ]
+        response = self.client.put('/submissionapi/v2/submit/report', data=data, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('does not belong to this report', str(response.data))
+
+        other_file.refresh_from_db()
+        self.assertEqual(other_file.report_id, other_report.id)
+        self.assertEqual(other_file.file_original_location, 'http://example.com/other.pdf')
+        self.assertEqual(report.reportfile_set.count(), 1)

@@ -490,4 +490,11 @@ class SubmissionPackageUpdateSerializer(SubmissionPackageSerializer):
             if not can_submit_existing_agency:
                 raise serializers.ValidationError("You do not have permission to update this report.")
 
+        # Referenced report files must belong to the report being updated
+        for report_file_data in data.get('report_files', []):
+            report_file = report_file_data.get('report_file_id')
+            if report_file and report_file.report_id != report_record.id:
+                raise serializers.ValidationError(
+                    "Report file %s does not belong to this report." % report_file.pk)
+
         return data
