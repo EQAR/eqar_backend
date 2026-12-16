@@ -1,35 +1,83 @@
 import datetime
 import logging
-import traceback
 
 from celery.task import task
 from django.conf import settings
-from django.core.mail import mail_admins
 from mail_templated import EmailMessage
 import requests
 
 from reports.models import ReportFile
-from submissionapi.downloaders.report_downloader import ReportDownloader, RetryHTTPError
+from submissionapi.downloaders.report_downloader import ReportDownloader, RetryHTTPError, FileTooLarge, WrongFileType
 from submissionapi.flaggers.report_flagger import ReportFlagger
 
 logger = logging.getLogger(__name__)
 
 
+def _explain_download_error(exc):
+    """
+    Return a plain-language explanation of a download error.
+    """
+    if isinstance(exc, FileTooLarge):
+        return "The file is larger than the maximum allowed size of 100 MB."
+    if isinstance(exc, WrongFileType):
+        return "The URL did not return a PDF file. Please make sure the URL points directly to the PDF document."
+    status = getattr(getattr(exc, 'response', None), 'status_code', None)
+    if isinstance(exc, RetryHTTPError):
+        return (f"The server hosting the file repeatedly returned an error (HTTP {status}). "
+                "The download was retried several times and has now been given up.")
+    if isinstance(exc, requests.HTTPError):
+        if status == 404:
+            return "The file was not found at this URL (HTTP 404)."
+        if status in (401, 403):
+            return f"Access to the file was denied by the server (HTTP {status}). The file needs to be publicly accessible."
+        return f"The server hosting the file returned an error (HTTP {status})."
+    if isinstance(exc, (requests.exceptions.ConnectionError, requests.exceptions.Timeout)):
+        return "The server hosting the file could not be reached."
+    return "An unexpected error occurred while downloading the file."
+
+
 def _notify_download_problem(url, report_file_id, agency_acronym, exc):
     """
-    Send a diagnostic email when a report download fails.
+    Notify the submitter (admins in cc) when a report download has finally failed.
+    Falls back to admins only if the report has no user with an email address.
     """
-    subject = f"ReportDownloader failure for report_file {report_file_id}"
-    message = (
-        "An error occurred while downloading a report file.\n\n"
-        f"URL: {url}\n"
-        f"Report file ID: {report_file_id}\n"
-        f"Agency acronym: {agency_acronym}\n"
-        f"Exception: {exc.__class__.__name__}: {exc}\n\n"
-        "Traceback:\n"
-        f"{traceback.format_exc()}"
-    )
-    mail_admins(subject, message, fail_silently=True)
+    try:
+        report_file = ReportFile.objects.select_related(
+            'report__updated_by', 'report__created_by'
+        ).filter(pk=report_file_id).first()
+        report = report_file.report if report_file else None
+
+        submitter_email = None
+        if report:
+            submitter_email = next(
+                (u.email for u in (report.updated_by, report.created_by) if u and u.email),
+                None
+            )
+
+        admin_emails = [email for _, email in settings.ADMINS]
+        if submitter_email:
+            to, cc = [submitter_email], admin_emails
+        else:
+            to, cc = admin_emails, []
+
+        context = {
+            'report_id': report.id if report else None,
+            'report_file_id': report_file_id,
+            'file_display_name': report_file.file_display_name if report_file else '',
+            'url': url,
+            'agency_acronym': agency_acronym,
+            'date': datetime.date.today().strftime("%Y-%m-%d"),
+            'explanation': _explain_download_error(exc),
+            'technical_detail': f"{exc.__class__.__name__}: {exc}",
+        }
+
+        message = EmailMessage('email/download-failed.tpl', context=context,
+                               from_email=getattr(settings, "EMAIL_FROM", "backend@deqar.eu"),
+                               to=to,
+                               cc=cc)
+        message.send(fail_silently=True)
+    except Exception:
+        logger.exception("Failed to send download failure notification for report_file %s.", report_file_id)
 
 
 def _recheck_flag_for_report_file(report_file_id):
@@ -58,13 +106,13 @@ def download_file(self, url, report_file_id, agency_acronym):
         downloader.download()
         _set_download_status(report_file_id, ReportFile.DOWNLOAD_STATUS_SUCCESS)
     except Exception as exc:
-        _notify_download_problem(url, report_file_id, agency_acronym, exc)
         is_retryable = isinstance(exc, (requests.exceptions.ConnectionError, RetryHTTPError))
         retries_exhausted = not is_retryable
         if is_retryable and self.max_retries is not None:
             retries_exhausted = self.request.retries >= self.max_retries
         if retries_exhausted:
             _set_download_status(report_file_id, ReportFile.DOWNLOAD_STATUS_FAILED)
+            _notify_download_problem(url, report_file_id, agency_acronym, exc)
         raise
     finally:
         try:

@@ -1,10 +1,15 @@
 import shutil
 import tempfile
+from unittest import mock
+
+import requests
+from django.contrib.auth.models import User
 from django.core import mail
 from django.test import TestCase
 from django.test.utils import override_settings
 
 from reports.models import Report, ReportFile
+from submissionapi.downloaders.report_downloader import ReportDownloader, RetryHTTPError, WrongFileType
 from submissionapi.tasks import download_file
 
 
@@ -57,10 +62,51 @@ class CeleryTaskTestCase(TestCase):
         pass
 
     def test_download_file_sends_email_on_failure(self):
+        Report.objects.filter(pk=1).update(created_by=None, updated_by=None)
         result = download_file.apply(args=('https://backend.deqar.eu/URL/FOR/SURE/DOES/NOT/EXIST', 1, 'ACQUIN'))
         self.assertFalse(result.successful())
         self.assertEqual(len(mail.outbox), 1)
-        self.assertIn("ReportDownloader failure for report_file 1", mail.outbox[0].subject)
+        email = mail.outbox[0]
+        # report has no created_by/updated_by: falls back to admins
+        self.assertEqual(email.to, ['admin@example.com'])
+        self.assertEqual(email.cc, [])
+        self.assertIn("could not be downloaded (report 1)", email.subject)
+        self.assertIn("HTTP 404", email.body)
+        self.assertIn("HTTPError", email.body)
+        self.assertNotIn("Traceback", email.body)
         report = Report.objects.get(pk=1)
         rf = report.reportfile_set.first()
+        self.assertEqual(rf.download_status, ReportFile.DOWNLOAD_STATUS_FAILED)
+
+    @mock.patch.object(ReportDownloader, 'download', side_effect=WrongFileType)
+    def test_download_failure_email_to_creator_admins_cc(self, _download):
+        Report.objects.filter(pk=1).update(created_by=User.objects.get(pk=1))
+        result = download_file.apply(args=('https://example.com/file.pdf', 1, 'ACQUIN'))
+        self.assertFalse(result.successful())
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ['test@deqar.eu'])
+        self.assertEqual(mail.outbox[0].cc, ['admin@example.com'])
+        self.assertIn("did not return a PDF file", mail.outbox[0].body)
+
+    @mock.patch.object(ReportDownloader, 'download', side_effect=WrongFileType)
+    def test_download_failure_email_prefers_updated_by(self, _download):
+        updater = User.objects.create_user(username='updater', email='updater@example.com')
+        Report.objects.filter(pk=1).update(created_by=User.objects.get(pk=1), updated_by=updater)
+        download_file.apply(args=('https://example.com/file.pdf', 1, 'ACQUIN'))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ['updater@example.com'])
+        self.assertEqual(mail.outbox[0].cc, ['admin@example.com'])
+
+    def test_download_failure_email_only_after_retries_exhausted(self):
+        response = requests.Response()
+        response.status_code = 503
+        with mock.patch.object(ReportDownloader, 'download',
+                               side_effect=RetryHTTPError(response=response)) as download:
+            result = download_file.apply(args=('https://example.com/file.pdf', 1, 'ACQUIN'))
+        self.assertFalse(result.successful())
+        # all attempts were made, but only the final failure triggers an email
+        self.assertEqual(download.call_count, download_file.max_retries + 1)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("HTTP 503", mail.outbox[0].body)
+        rf = ReportFile.objects.get(pk=1)
         self.assertEqual(rf.download_status, ReportFile.DOWNLOAD_STATUS_FAILED)
