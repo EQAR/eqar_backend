@@ -1,10 +1,12 @@
 import datetime
 from unittest.mock import patch, MagicMock
 
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.core import mail
 from django.db.models import ProtectedError
 from django.test import TestCase
+from django.test.utils import override_settings
 from django.urls import reverse
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
@@ -204,11 +206,17 @@ class RegistrationTest(APITestCase):
         self.assertIn(response.status_code, (401, 403, 405))
         self.assertFalse(User.objects.filter(username='new').exists())
 
+    # the URL is specific to each deployment and thus not included in the default settings
+    @override_settings(DJOSER={
+        **settings.DJOSER,
+        'PASSWORD_RESET_CONFIRM_URL': 'https://admin.example.com/password-reset/{uid}/{token}',
+    })
     def test_password_reset_still_works(self):
         User.objects.create_user('someone', 'someone@deqar.eu', 'x')
         response = self.client.post('/auth/users/reset_password/', {'email': 'someone@deqar.eu'}, format='json')
         self.assertEqual(response.status_code, 204)
         self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('https://admin.example.com/password-reset/', mail.outbox[0].body)
 
     def test_set_password_still_works(self):
         user = User.objects.create_user('someone', 'someone@deqar.eu', 'old-Password-1')
