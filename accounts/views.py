@@ -1,4 +1,6 @@
+from djoser.views import UserViewSet as DjoserUserViewSet
 from rest_framework.authtoken.models import Token
+from rest_framework.exceptions import MethodNotAllowed
 from rest_framework.generics import CreateAPIView
 from rest_framework.response import Response
 
@@ -6,6 +8,14 @@ from rest_framework.response import Response
 from rest_framework.authtoken.views import ObtainAuthToken
 from rest_framework.status import HTTP_401_UNAUTHORIZED, HTTP_400_BAD_REQUEST
 from accounts.serializers import ChangeEmailSerializer
+
+
+class UserViewSet(DjoserUserViewSet):
+    """
+    djoser's user endpoints, without public registration: users are created in Django Admin only.
+    """
+    def create(self, request, *args, **kwargs):
+        raise MethodNotAllowed(request.method)
 
 
 class GetAuthToken(ObtainAuthToken):

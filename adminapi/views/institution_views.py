@@ -1,22 +1,24 @@
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework.generics import CreateAPIView
 from drf_rw_serializers.generics import RetrieveUpdateAPIView
-from rest_framework.permissions import IsAdminUser
+from rest_framework.permissions import IsAdminUser, IsAuthenticated, SAFE_METHODS
 
 from adminapi.serializers.institution_serializers import InstitutionReadSerializer, \
-    InstitutionAdminWriteSerializer, InstitutionUserWriteSerializer
+    InstitutionAdminWriteSerializer
 from institutions.models import Institution, InstitutionUpdateLog
 
 
 class InstitutionDetail(RetrieveUpdateAPIView):
     queryset = Institution.objects.all()
     read_serializer_class = InstitutionReadSerializer
+    write_serializer_class = InstitutionAdminWriteSerializer
 
-    def get_write_serializer_class(self, *args, **kwargs):
-        if self.request.user.is_staff:
-            return InstitutionAdminWriteSerializer
+    def get_permissions(self):
+        if self.request.method not in SAFE_METHODS:
+            permission_classes = [IsAdminUser]
         else:
-            return InstitutionUserWriteSerializer
+            permission_classes = [IsAuthenticated]
+        return [permission() for permission in permission_classes]
 
     @swagger_auto_schema(responses={'200': InstitutionReadSerializer})
     def get(self, request, *args, **kwargs):

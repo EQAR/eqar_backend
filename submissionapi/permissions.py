@@ -1,11 +1,18 @@
-from logging import fatal
-
 from django.core.exceptions import ObjectDoesNotExist
-from mypy.typeops import false_only
 from rest_framework import permissions
 
-from accounts.models import DEQARProfile
+from accounts.models import DEQARProfile, get_allowed_agencies
 from reports.models import ReportFile
+
+
+class HasSubmissionRights(permissions.BasePermission):
+    """
+    Only allow users who may submit for at least one agency.
+    """
+    message = "You do not have permission to submit data to DEQAR."
+
+    def has_permission(self, request, view):
+        return get_allowed_agencies(request.user).exists()
 
 
 class CanSubmitToAgency(permissions.BasePermission):

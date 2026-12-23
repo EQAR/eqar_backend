@@ -2,7 +2,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from rest_framework import permissions
 from rest_framework.generics import get_object_or_404
 
-from accounts.models import DEQARProfile
+from accounts.models import get_allowed_agencies
 from reports.models import Report
 
 
@@ -13,14 +13,12 @@ class CanEditReport(permissions.BasePermission):
 
     def has_permission(self, request, view):
         if not request.user.is_anonymous:
-            deqar_profile = DEQARProfile.objects.get(user=request.user)
-
             if request.method == 'GET':
                 return True
             else:
                 try:
                     report = get_object_or_404(Report, pk=view.kwargs['pk'])
-                    return deqar_profile.submitting_agency.agency_allowed(report.agency)
+                    return get_allowed_agencies(request.user).filter(pk=report.agency_id).exists()
                 except ObjectDoesNotExist:
                     return False
         else:
@@ -34,12 +32,7 @@ class CanAccessAgency(permissions.BasePermission):
 
     def has_permission(self, request, view):
         if not request.user.is_anonymous:
-            deqar_profile = DEQARProfile.objects.get(user=request.user)
-            agency_id = view.kwargs.get('pk', 0)
-            for agency_proxy in deqar_profile.submitting_agency.submitting_agency.all():
-                if str(agency_proxy.allowed_agency_id) == agency_id:
-                    return True
-            return False
+            return get_allowed_agencies(request.user).filter(pk=view.kwargs.get('pk', 0)).exists()
         else:
             return False
 

@@ -8,6 +8,7 @@ from rest_framework.views import APIView
 from adminapi.permissions import CanEditReport
 from lists.models import Flag
 from reports.models import Report, ReportFlag, ReportUpdateLog
+from submissionapi.permissions import HasSubmissionRights
 from submissionapi.v2.serializers.response_serializers import ResponseReportSuccessResponseSerializer, \
     ResponseReportErrorResponseSerializer
 from submissionapi.v2.serializers.submisson_serializers import SubmissionPackageCreateSerializer, \
@@ -16,6 +17,8 @@ from submissionapi.v2.submission_package_handler import SubmissionPackageHandler
 
 
 class SubmissionReportView(APIView):
+    permission_classes = (HasSubmissionRights,)
+
     @swagger_auto_schema(
         request_body=SubmissionPackageCreateSerializer,
         responses={

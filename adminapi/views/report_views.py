@@ -1,5 +1,6 @@
 from drf_rw_serializers import generics
 from drf_yasg.utils import swagger_auto_schema
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -7,11 +8,13 @@ from ipware import get_client_ip
 from submissionapi.tasks import recheck_flag, download_file
 from reports.tasks import index_delete_report
 
+from accounts.models import get_allowed_agencies
 from adminapi.permissions import CanEditReport
 from adminapi.serializers.report_serializers import ReportReadSerializer, ReportWriteSerializer
 from lists.models import Flag
 from reports.models import Report, ReportUpdateLog, ReportFlag
 from submissionapi.flaggers.report_flagger import ReportFlagger
+from submissionapi.permissions import HasSubmissionRights
 from submissionapi.trackers.submission_tracker import SubmissionTracker
 
 
@@ -27,8 +30,17 @@ class ReportCreate(generics.CreateAPIView):
     queryset = Report.objects.all()
     read_serializer_class = ReportReadSerializer
     write_serializer_class = ReportWriteSerializer
+    permission_classes = (HasSubmissionRights|IsAdminUser,)
 
     def perform_create(self, serializer):
+        user = self.request.user
+        # the submission log refers to the profile, so check this before anything is saved
+        if not hasattr(user, 'deqarprofile'):
+            raise PermissionDenied("A DEQAR profile is required to create reports.")
+        agency = serializer.validated_data['agency']
+        if not user.is_staff and not get_allowed_agencies(user).filter(pk=agency.pk).exists():
+            raise PermissionDenied("You do not have permission to submit reports for this agency.")
+
         report = serializer.save(created_by=self.request.user)
 
         # Harvest files

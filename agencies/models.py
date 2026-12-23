@@ -367,14 +367,18 @@ class SubmittingAgency(models.Model):
         else:
             return "%s - %s" % (self.external_agency_acronym, self.external_agency)
 
+    def allowed_agencies(self):
+        """
+        Agencies this submitting agency may currently submit for, i.e. with a proxy that has not expired.
+        """
+        proxies = AgencyProxy.objects.filter(
+            Q(submitting_agency=self) &
+            (Q(proxy_to__isnull=True) | Q(proxy_to__gte=datetime.date.today()))
+        )
+        return Agency.objects.filter(pk__in=proxies.values('allowed_agency'))
+
     def agency_allowed(self, agency):
-        ap = AgencyProxy.objects.filter(
-            Q(submitting_agency=self) & Q(allowed_agency=agency) &
-            (
-                Q(proxy_to__isnull=True) | Q(proxy_to__lte=datetime.datetime.now())
-            )
-        ).count()
-        return ap > 0
+        return self.allowed_agencies().filter(pk=agency.pk).exists()
 
 
 class AgencyProxy(models.Model):
