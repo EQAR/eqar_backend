@@ -38,7 +38,7 @@ class Agency(models.Model):
     # Audit log values
     created_at = models.DateTimeField(auto_now_add=True)
     created_by = models.ForeignKey(User, related_name='agencies_created_by',
-                                   on_delete=models.CASCADE, blank=True, null=True)
+                                   on_delete=models.PROTECT, blank=True, null=True)
 
     def __str__(self):
         return "%s - %s" % (self.acronym_primary, self.name_primary)

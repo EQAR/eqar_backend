@@ -38,10 +38,10 @@ class Report(models.Model):
     # Audit log values
     created_at = models.DateTimeField(auto_now_add=True)
     created_by = models.ForeignKey(User, related_name='reports_created_by',
-                                   on_delete=models.CASCADE, blank=True, null=True)
+                                   on_delete=models.PROTECT, blank=True, null=True)
     updated_at = models.DateTimeField(default=timezone.now)
     updated_by = models.ForeignKey(User, related_name='reports_updated_by',
-                                   on_delete=models.CASCADE, blank=True, null=True)
+                                   on_delete=models.PROTECT, blank=True, null=True)
 
     @property
     def valid_to_calculated(self):

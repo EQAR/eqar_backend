@@ -9,7 +9,7 @@ class DEQARProfile(models.Model):
     Links a user to the agency they submit for. Optional: a user without a profile has no submission rights.
     """
     user = models.OneToOneField(User, on_delete=models.CASCADE)
-    submitting_agency = models.ForeignKey('agencies.SubmittingAgency', on_delete=models.CASCADE)
+    submitting_agency = models.ForeignKey('agencies.SubmittingAgency', on_delete=models.PROTECT)
 
     def __str__(self):
         return str(self.user)
