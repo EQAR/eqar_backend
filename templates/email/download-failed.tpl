@@ -1,7 +1,7 @@
 {% extends "mail_templated/base.tpl" %}
 
 {% block subject %}
-    [DEQAR] - A report file could not be downloaded (report {{ report_id }})
+    [DEQAR] A report file could not be downloaded (report {{ report_id }})
 {% endblock %}
 
 {% block html %}

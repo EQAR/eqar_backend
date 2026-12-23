@@ -1,7 +1,7 @@
 {% extends "mail_templated/base.tpl" %}
 
 {% block subject %}
-    [DEQAR] - Your report validation raised a red flag
+    [DEQAR] Your report validation raised a red flag
 {% endblock %}
 
 {% block html %}

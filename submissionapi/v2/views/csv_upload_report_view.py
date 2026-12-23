@@ -12,6 +12,7 @@ from reports.models import ReportUpdateLog
 from submissionapi.csv_functions.csv_handler import CSVHandler
 from submissionapi.csv_functions.csv_parser import CSVParser
 from submissionapi.flaggers.report_flagger import ReportFlagger
+from submissionapi.permissions import HasSubmissionRights
 from submissionapi.populators.populator import Populator
 from submissionapi.v2.serializers.response_serializers import ResponseCSVReportSerializer
 from submissionapi.v2.serializers.submisson_serializers import SubmissionPackageSerializer
@@ -21,6 +22,7 @@ from submissionapi.trackers.submission_tracker import SubmissionTracker
 
 class SubmissionCSVView(APIView):
     parser_classes = (CSVParser,)
+    permission_classes = (HasSubmissionRights,)
     swagger_schema = None
 
     def post(self, request):

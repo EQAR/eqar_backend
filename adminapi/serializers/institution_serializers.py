@@ -214,14 +214,6 @@ class InstitutionReadSerializer(serializers.ModelSerializer):
                   'is_other_provider', 'organization_type', 'source_of_information']
 
 
-class InstitutionUserWriteSerializer(WritableNestedModelSerializer):
-    names = InstitutionNameSerializer(many=True, source='institutionname_set')
-
-    class Meta:
-        model = Institution
-        fields = ['id', 'names']
-
-
 class InstitutionAdminWriteSerializer(WritableNestedModelSerializer):
     identifiers = InstitutionIdentifierWriteSerializer(many=True, source='institutionidentifier_set', required=False)
     names = InstitutionNameSerializer(many=True, source='institutionname_set')

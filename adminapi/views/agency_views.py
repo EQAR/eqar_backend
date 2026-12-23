@@ -8,7 +8,7 @@ from drf_yasg.utils import swagger_auto_schema
 from rest_framework import generics
 from rest_framework.filters import OrderingFilter
 from rest_framework.parsers import FileUploadParser
-from rest_framework.permissions import IsAdminUser, AllowAny
+from rest_framework.permissions import IsAdminUser, AllowAny, SAFE_METHODS
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -57,7 +57,7 @@ class AgencyDetail(RetrieveUpdateAPIView):
     write_serializer_class = AgencyAdminWriteSerializer
 
     def get_permissions(self):
-        if self.request.method == 'PUT':
+        if self.request.method not in SAFE_METHODS:
             permission_classes = [IsAdminUser]
         else:
             permission_classes = [AllowAny]
@@ -156,7 +156,7 @@ class AgencyActivityGroupCreateView(CreateAPIView):
     write_serializer_class = AgencyActivityGroupWriteSerializer
 
     def get_permissions(self):
-        if self.request.method == 'POST':
+        if self.request.method not in SAFE_METHODS:
             permission_classes = [IsAdminUser]
         else:
             permission_classes = [AllowAny]
@@ -169,7 +169,7 @@ class AgencyActivityGroupUpdateView(RetrieveUpdateAPIView):
     write_serializer_class = AgencyActivityGroupWriteSerializer
 
     def get_permissions(self):
-        if self.request.method == 'PUT':
+        if self.request.method not in SAFE_METHODS:
             permission_classes = [IsAdminUser]
         else:
             permission_classes = [AllowAny]

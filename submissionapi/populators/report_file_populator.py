@@ -2,6 +2,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.core.files.base import ContentFile
 from django.db import transaction
 
+from accounts.models import get_allowed_agencies
 from reports.models import ReportFile
 from submissionapi.tasks import download_file
 
@@ -120,8 +121,4 @@ class ReportFilePopulator():
         """
         Check if the user has permission to create/update the report file.
         """
-        submitting_agency = self.user.deqarprofile.submitting_agency
-        if submitting_agency.agency_allowed(self.agency):
-            return True
-        else:
-            return False
+        return get_allowed_agencies(self.user).filter(pk=self.agency.pk).exists()

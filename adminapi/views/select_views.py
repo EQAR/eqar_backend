@@ -1,6 +1,3 @@
-import datetime
-
-from django.db.models import Q
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework import generics
 from rest_framework.filters import SearchFilter
@@ -17,7 +14,8 @@ from adminapi.serializers.select_serializers import CountrySelectSerializer, \
     CountryQARequirementTypeSerializer, InstitutionHierarchicalRelationshipTypeSerializer, \
     InstitutionOrganizationTypeSerializer, AssessmentSerializer, DegreeOutcomeSelectSerializer, \
     AgencyActivityGroupSerializer
-from agencies.models import Agency, AgencyProxy, AgencyESGActivity, AgencyActivityType, AgencyActivityGroup
+from accounts.models import get_allowed_agencies
+from agencies.models import Agency, AgencyESGActivity, AgencyActivityType, AgencyActivityGroup
 from countries.models import Country, CountryQARequirementType
 from institutions.models import InstitutionHistoricalRelationshipType, InstitutionHierarchicalRelationshipType, \
     InstitutionOrganizationType
@@ -37,11 +35,7 @@ class AgencySelectList(generics.ListAPIView):
         if user.is_staff:
             return Agency.objects.all().order_by('acronym_primary')
         else:
-            submitting_agency = user.deqarprofile.submitting_agency
-            agency_proxies = AgencyProxy.objects.filter(
-                Q(submitting_agency=submitting_agency) &
-                (Q(proxy_to__gte=datetime.date.today()) | Q(proxy_to__isnull=True)))
-            return Agency.objects.filter(allowed_agency__in=agency_proxies).order_by('acronym_primary')
+            return get_allowed_agencies(user).order_by('acronym_primary')
 
 
 class AgencySelectAllList(generics.ListAPIView):

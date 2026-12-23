@@ -10,6 +10,7 @@ from rest_framework.generics import ListAPIView
 from rest_framework.response import Response
 from rest_framework.status import HTTP_400_BAD_REQUEST
 
+from accounts.models import get_allowed_agencies
 from agencies.models import Agency
 from eqar_backend.searchers import Searcher
 from webapi.inspectors.institution_search_inspector import InstitutionSearchInspector
@@ -49,10 +50,11 @@ class AgencyList(ListAPIView):
         date_filters = []
 
         if request_type == 'my':
-            userprofile = request.user.deqarprofile
-            submitting_agency = userprofile.submitting_agency
-            for agency_proxy in submitting_agency.submitting_agency.all():
-                filters_or.append({'id': agency_proxy.allowed_agency.id})
+            for agency in get_allowed_agencies(request.user):
+                filters_or.append({'id': agency.id})
+            if not filters_or:
+                # an empty filter would return all agencies; no agency has ID 0
+                filters_or.append({'id': 0})
 
         qf = [
             'name_search^5',

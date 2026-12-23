@@ -4,12 +4,15 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from reports.models import ReportFile
+from submissionapi.permissions import HasSubmissionRights
 from submissionapi.populators.report_file_populator import ReportFilePopulator
 from submissionapi.v2.serializers.report_file_serializer import ReportFileCreateSerializer, ReportFileUpdateSerializer, \
     ReportFileDeleteSerializer
 
 
 class ReportFileView(APIView):
+    permission_classes = (HasSubmissionRights,)
+
     @swagger_auto_schema(
         request_body=ReportFileCreateSerializer,
         responses={

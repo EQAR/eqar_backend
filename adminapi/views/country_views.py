@@ -3,7 +3,7 @@ from drf_yasg.utils import swagger_auto_schema
 from rest_framework.filters import OrderingFilter
 from rest_framework import filters
 from drf_rw_serializers.generics import ListCreateAPIView, RetrieveUpdateAPIView
-from rest_framework.permissions import IsAdminUser, IsAuthenticated
+from rest_framework.permissions import IsAdminUser, IsAuthenticated, SAFE_METHODS
 
 from adminapi.serializers.country_serializer import CountryListSerializer, CountryReadSerializer, CountryWriteSerializer
 from countries.models import Country, CountryUpdateLog
@@ -37,7 +37,7 @@ class CountryList(ListCreateAPIView):
     queryset = Country.objects.all()
 
     def get_permissions(self):
-        if self.request.method == 'POST':
+        if self.request.method not in SAFE_METHODS:
             permission_classes = [IsAdminUser]
         else:
             permission_classes = [IsAuthenticated]
@@ -54,7 +54,7 @@ class CountryDetail(RetrieveUpdateAPIView):
     write_serializer_class = CountryWriteSerializer
 
     def get_permissions(self):
-        if self.request.method == 'PUT':
+        if self.request.method not in SAFE_METHODS:
             permission_classes = [IsAdminUser]
         else:
             permission_classes = [IsAuthenticated]

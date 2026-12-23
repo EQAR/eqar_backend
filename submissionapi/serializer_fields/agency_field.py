@@ -2,6 +2,7 @@ import six
 from django.core.exceptions import ObjectDoesNotExist
 from rest_framework import serializers
 
+from accounts.models import get_allowed_agencies
 from agencies.models import Agency
 
 
@@ -24,8 +25,7 @@ class AgencyField(serializers.Field):
 
         if 'request' in self.context:
             user = self.context['request'].user
-            submitting_agency = user.deqarprofile.submitting_agency
-            if not submitting_agency.agency_allowed(agency):
+            if not get_allowed_agencies(user).filter(pk=agency.pk).exists():
                 raise serializers.ValidationError("You can't submit data to this Agency.")
             return agency
         else:
