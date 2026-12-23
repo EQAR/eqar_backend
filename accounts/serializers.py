@@ -1,6 +1,8 @@
 from django.contrib.auth.models import User
 from rest_framework import serializers
 
+from accounts.models import get_allowed_agencies
+
 
 class ChangeEmailSerializer(serializers.Serializer):
     new_email = serializers.EmailField()
@@ -24,8 +26,7 @@ class CurrentUserSerializer(serializers.ModelSerializer):
         return obj.is_superuser
 
     def get_agencies(self, obj):
-        submitting_agency = obj.deqarprofile.submitting_agency
-        return [agency_proxy.allowed_agency.id for agency_proxy in submitting_agency.submitting_agency.all()]
+        return list(get_allowed_agencies(obj).values_list('id', flat=True))
 
     class Meta:
         model = User

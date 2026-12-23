@@ -6,7 +6,7 @@ from django.db.models import Q
 from rest_framework import serializers
 from rest_framework.fields import ListField
 
-from accounts.models import DEQARProfile
+from accounts.models import get_allowed_agencies
 from agencies.models import AgencyESGActivity, AgencyActivityGroup
 from reports.models import Report
 from submissionapi.serializer_fields.degree_outcome_field import DegreeOutcomeField
@@ -474,20 +474,14 @@ class SubmissionPackageUpdateSerializer(SubmissionPackageSerializer):
 
         # Check permission
         if not self.context['request'].user.is_anonymous:
-            deqar_profile = DEQARProfile.objects.get(user=self.context['request'].user)
-            can_submit_existing_agency = False
-            can_submit_new_agency = False
-            for agency_proxy in deqar_profile.submitting_agency.submitting_agency.all():
-                if agency_proxy.allowed_agency_id == agency.id:
-                    can_submit_new_agency = True
-                if agency_proxy.allowed_agency_id == report_record.agency.id:
-                    can_submit_existing_agency = True
+            allowed_agency_ids = set(
+                get_allowed_agencies(self.context['request'].user).values_list('id', flat=True))
 
-            if not can_submit_new_agency:
+            if agency.id not in allowed_agency_ids:
                 raise serializers.ValidationError("You do not have permission to update this report in the name of the "
                                                   "newly submitted agency.")
 
-            if not can_submit_existing_agency:
+            if report_record.agency_id not in allowed_agency_ids:
                 raise serializers.ValidationError("You do not have permission to update this report.")
 
         # Referenced report files must belong to the report being updated

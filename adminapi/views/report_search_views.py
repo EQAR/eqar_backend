@@ -10,6 +10,7 @@ from rest_framework.generics import ListAPIView
 from rest_framework.response import Response
 from rest_framework.status import HTTP_400_BAD_REQUEST
 
+from accounts.models import get_submitting_agency
 from adminapi.inspectors.report_search_inspector import ReportSearchInspector
 from eqar_backend.searchers import Searcher
 from reports.models import Report
@@ -57,10 +58,8 @@ class ReportList(ListAPIView):
             user = request.user
             filters_or.append({'user_created': user.username})
 
-            userprofile = request.user.deqarprofile
-            submitting_agency = userprofile.submitting_agency
-
-            if submitting_agency.agency:
+            submitting_agency = get_submitting_agency(user)
+            if submitting_agency and submitting_agency.agency:
                 filters_or.append({'agency_facet': submitting_agency.agency.acronym_primary})
 
         date_filters = []

@@ -19,6 +19,7 @@ from eqar_backend.serializer_fields.boolean_extended_serializer_field import Boo
 from webapi.v2.views.meili_solr_view import MeiliSolrBackportView
 from connectapi.europass.accrediation_xml_creator_v2 import AccrediationXMLCreatorV2
 
+from accounts.models import get_allowed_agencies
 from agencies.models import AgencyESGActivity
 from countries.models import Country
 from institutions.models import Institution
@@ -229,9 +230,7 @@ class AgencyActivityDEQARConnectList(generics.ListAPIView):
     serializer_class = AgencyActivityDEQARConnectListSerializer
 
     def get_queryset(self):
-        user = self.request.user
-        submitting_agency = user.deqarprofile.submitting_agency.submitting_agency.all()
-        return AgencyESGActivity.objects.filter(agency__allowed_agency__in=submitting_agency)\
+        return AgencyESGActivity.objects.filter(agency__in=get_allowed_agencies(self.request.user))\
             .order_by('agency__acronym_primary')
 
 

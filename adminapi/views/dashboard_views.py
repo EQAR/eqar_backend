@@ -3,6 +3,7 @@ from rest_framework.generics import ListAPIView
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.models import get_allowed_agencies
 from adminapi.serializers.report_dashboard_serializers import ReportDashboardSerializer
 from institutions.models import Institution
 from programmes.models import Programme
@@ -16,10 +17,7 @@ class ReportsByAgency(ListAPIView):
     ordering = ('-id', 'name')
 
     def get_queryset(self):
-        user = self.request.user
-        submitting_agency = user.deqarprofile.submitting_agency
-        ap = submitting_agency.submitting_agency.all()
-        reports = Report.objects.filter(agency__allowed_agency__in=ap)
+        reports = Report.objects.filter(agency__in=get_allowed_agencies(self.request.user))
         return reports
 
 
@@ -27,10 +25,7 @@ class DashboardBadgesView(APIView):
     def get(self, request):
         counters = {}
 
-        user = self.request.user
-        submitting_agency = user.deqarprofile.submitting_agency
-        ap = submitting_agency.submitting_agency.all()
-        reports = Report.objects.filter(agency__allowed_agency__in=ap)
+        reports = Report.objects.filter(agency__in=get_allowed_agencies(self.request.user))
 
         counters['reports_total'] = reports.count()
         counters['high_level_flags_total'] = reports.filter(flag=3).count()

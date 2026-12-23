@@ -2,6 +2,7 @@ import six
 from django.core.exceptions import ObjectDoesNotExist
 from rest_framework import serializers
 
+from accounts.models import get_allowed_agencies
 from reports.models import Report
 
 
@@ -15,9 +16,7 @@ class ReportIdentifierField(serializers.Field):
             report = Report.objects.get(id=data)
 
             user = self.context['request'].user
-            submitting_agency = user.deqarprofile.submitting_agency
-
-            if not submitting_agency.agency_allowed(report.agency):
+            if not get_allowed_agencies(user).filter(pk=report.agency_id).exists():
                 raise serializers.ValidationError("You are not allowed to submit data to this Report.")
 
         except ObjectDoesNotExist:
